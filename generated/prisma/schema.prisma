@@ -1,0 +1,380 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Customer {
+  id            Int                  @id @default(autoincrement())
+  name          String?              @db.VarChar(100)
+  email         String?              @db.VarChar(100)
+  phone         String?              @db.VarChar(20)
+  bookings      Booking[]
+  reviews       Review[]
+  activityLogs  ActivityLog[]
+  notifications SystemNotification[]
+  User          User[]
+  favorites     Favorite[]
+
+  @@map("customers")
+}
+
+model Hotel {
+  id             Int                  @id @default(autoincrement()) @map("hotel_id")
+  name           String?              @db.VarChar(100)
+  address        String?              @db.VarChar(255)
+  city           String?              @db.VarChar(100)
+  cityNormalized String?              @db.VarChar(100)
+  description    String?              @db.Text
+  imageUrls      String?              @db.Text
+  rating         Float?
+  rooms          Room[]
+  reviews        Review[]
+  policies       HotelPolicy[]
+  events         HotelEvent[]
+  amenities      HotelAmenitiesLink[]
+  favoritedBy    Favorite[]
+
+  @@map("hotels")
+}
+
+model Favorite {
+  id         Int      @id @default(autoincrement())
+  customerId Int      @map("customer_id")
+  hotelId    Int      @map("hotel_id")
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  hotel    Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, hotelId])
+  @@map("favorites")
+}
+
+model Room {
+  id                Int                 @id @default(autoincrement()) @map("room_id")
+  hotelId           Int?                @map("hotel_id")
+  price             Float
+  availability      Boolean?
+  roomType          String?             @db.VarChar(255)
+  imageUrls         String?             @db.Text
+  hotel             Hotel?              @relation(fields: [hotelId], references: [id])
+  amenities         RoomAmenitiesLink[]
+  bookingDetails    BookingDetail[]
+  promotionsApplied PromotionApplied[]
+
+  @@map("rooms")
+}
+
+model BookingStatus {
+  id         Int       @id @default(autoincrement()) @map("status_id")
+  statusName String?   @map("status_name") @db.VarChar(50)
+  bookings   Booking[]
+
+  @@map("booking_status")
+}
+
+model Payment {
+  id                    Int      @id @default(autoincrement())
+  bookingId             Int
+  amount                Decimal  @db.Decimal(10, 2)
+  paymentMethod         String   @db.VarChar(50) // 'stripe_card', 'cash', 'vnpay'
+  status                String   @db.VarChar(20) // 'pending', 'completed', 'failed', 'refunded'
+  stripePaymentIntentId String?  @db.VarChar(255)
+  stripeAmount          Int? // Amount in cents for Stripe
+  stripeCurrency        String?  @db.VarChar(10)
+  paymentDate           DateTime @default(now())
+  metadata              String?  @db.Text // JSON string for additional data
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  booking Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  logs    PaymentLog[]
+
+  @@map("payments")
+}
+
+model PaymentLog {
+  id                 Int      @id @default(autoincrement())
+  type               String   @db.VarChar(50)
+  paymentId          Int?
+  paymentRef         String?  @db.VarChar(100)
+  amount             Decimal? @db.Decimal(10, 2)
+  expectedAmount     Decimal? @db.Decimal(10, 2)
+  receivedAmount     Decimal? @db.Decimal(10, 2)
+  difference         Decimal? @db.Decimal(10, 2)
+  cassoTransactionId String?  @db.VarChar(100)
+  description        String?  @db.Text
+  status             String   @db.VarChar(50)
+  metadata           String?  @db.Text
+  createdAt          DateTime @default(now())
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId])
+  @@index([paymentRef])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+  @@map("payment_logs")
+}
+
+model Booking {
+  id         Int  @id @default(autoincrement()) @map("booking_id")
+  customerId Int? @map("customer_id")
+  statusId   Int? @map("status_id")
+
+  // Dự kiến do khách chọn trên web
+  checkInExpected  DateTime? @map("check_in_expected") @db.Date
+  checkOutExpected DateTime? @map("check_out_expected") @db.Date
+
+  // Thực tế do nhân viên cập nhật
+  checkInActual  DateTime? @map("check_in_actual") @db.Timestamp(0)
+  checkOutActual DateTime? @map("check_out_actual") @db.Timestamp(0)
+
+  totalPrice Decimal? @map("total_price") @db.Decimal(10, 2)
+
+  // Thông tin thanh toán
+  paymentAmount Decimal?  @map("payment_amount") @db.Decimal(10, 2)
+  paymentDate   DateTime? @map("payment_date") @db.Date
+  paymentMethod String?   @map("payment_method") @db.VarChar(50)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  customer       Customer?       @relation(fields: [customerId], references: [id])
+  status         BookingStatus?  @relation(fields: [statusId], references: [id])
+  bookingDetails BookingDetail[]
+  payments       Payment[]
+
+  @@map("bookings")
+}
+
+model BookingDetail {
+  id        Int      @id @default(autoincrement()) @map("booking_detail_id")
+  bookingId Int?     @map("booking_id")
+  roomId    Int      @map("room_id")
+  createdAt DateTime @default(now())
+
+  // Label custom nếu không có liên kết cụ thể
+  label      String?  @db.VarChar(100)
+  quantity   Int?
+  unitPrice  Decimal? @db.Decimal(10, 2)
+  totalPrice Decimal? @db.Decimal(10, 2)
+  note       String?  @db.Text
+
+  booking Booking? @relation(fields: [bookingId], references: [id])
+  room    Room     @relation(fields: [roomId], references: [id])
+
+  services BookingDetailService[]
+
+  @@map("booking_details")
+}
+
+model BookingDetailService {
+  id              Int @id @default(autoincrement())
+  bookingDetailId Int
+  serviceId       Int
+  quantity        Int @default(1)
+
+  bookingDetail BookingDetail @relation(fields: [bookingDetailId], references: [id])
+  service       Service       @relation(fields: [serviceId], references: [id])
+
+  @@unique([bookingDetailId, serviceId])
+}
+
+model Service {
+  id          Int      @id @default(autoincrement()) @map("service_id")
+  serviceName String?  @map("service_name") @db.VarChar(100)
+  price       Decimal? @db.Decimal(10, 2)
+  icon        String?  @db.VarChar(50)
+
+  bookingDetails BookingDetailService[]
+
+  @@map("services")
+}
+
+model EmployeeRole {
+  id          Int        @id @default(autoincrement()) @map("role_id")
+  roleName    String?    @map("role_name") @db.VarChar(50)
+  description String?    @db.Text
+  employees   Employee[]
+
+  @@map("employee_roles")
+}
+
+model Department {
+  id             Int        @id @default(autoincrement()) @map("department_id")
+  departmentName String?    @map("department_name") @db.VarChar(100)
+  employees      Employee[]
+
+  @@map("departments")
+}
+
+model Employee {
+  id           Int      @id @default(autoincrement()) @map("employee_id")
+  roleId       Int?     @map("role_id")
+  departmentId Int?     @map("department_id")
+  name         String?  @db.VarChar(100)
+  position     String?  @db.VarChar(50)
+  salary       Decimal? @db.Decimal(10, 2)
+
+  role       EmployeeRole? @relation(fields: [roleId], references: [id])
+  department Department?   @relation(fields: [departmentId], references: [id])
+
+  @@map("employees")
+}
+
+model Review {
+  id         Int       @id @default(autoincrement()) @map("review_id")
+  customerId Int?      @map("customer_id")
+  hotelId    Int?      @map("hotel_id")
+  rating     Int?
+  comments   String?   @db.Text
+  reviewDate DateTime? @map("review_date") @db.Date
+  customer   Customer? @relation(fields: [customerId], references: [id])
+  hotel      Hotel?    @relation(fields: [hotelId], references: [id])
+
+  @@map("reviews")
+}
+
+model Promotion {
+  id          Int                @id @default(autoincrement()) @map("promotion_id")
+  description String?            @db.VarChar(255)
+  discount    Decimal?           @db.Decimal(5, 2)
+  startDate   DateTime?          @map("start_date") @db.Date
+  endDate     DateTime?          @map("end_date") @db.Date
+  rooms       PromotionApplied[]
+
+  @@map("promotions")
+}
+
+model RoomAmenity {
+  id          Int                 @id @default(autoincrement()) @map("amenity_id")
+  amenityName String?             @map("amenity_name") @db.VarChar(100)
+  description String?             @db.Text
+  icon        String?             @db.VarChar(50)
+  rooms       RoomAmenitiesLink[]
+
+  @@map("room_amenities")
+}
+
+model HotelAmenity {
+  id          Int                  @id @default(autoincrement()) @map("hotel_amenity_id")
+  amenityName String?              @map("amenity_name") @db.VarChar(100)
+  description String?              @db.Text
+  icon        String?              @db.VarChar(50)
+  hotels      HotelAmenitiesLink[]
+
+  @@map("hotel_amenities")
+}
+
+model HotelPolicy {
+  id                Int     @id @default(autoincrement()) @map("policy_id")
+  hotelId           Int?    @map("hotel_id")
+  policyDescription String? @map("policy_description") @db.Text
+  hotel             Hotel?  @relation(fields: [hotelId], references: [id])
+
+  @@map("hotel_policies")
+}
+
+model PromotionApplied {
+  id          Int       @id @default(autoincrement())
+  roomId      Int
+  promotionId Int
+  promotion   Promotion @relation(fields: [promotionId], references: [id])
+  room        Room      @relation(fields: [roomId], references: [id])
+
+  @@map("promotion_applied")
+}
+
+model ActivityLog {
+  id      Int       @id @default(autoincrement()) @map("log_id")
+  userId  Int?      @map("user_id")
+  action  String?   @db.VarChar(50)
+  logDate DateTime? @map("log_date") @db.Timestamp
+  user    Customer? @relation(fields: [userId], references: [id])
+
+  @@map("activity_log")
+}
+
+model HotelEvent {
+  id          Int       @id @default(autoincrement()) @map("event_id")
+  hotelId     Int?      @map("hotel_id")
+  eventName   String?   @map("event_name") @db.VarChar(100)
+  eventDate   DateTime? @map("event_date") @db.Date
+  description String?   @db.Text
+  hotel       Hotel?    @relation(fields: [hotelId], references: [id])
+
+  @@map("hotel_events")
+}
+
+model SystemNotification {
+  id               Int       @id @default(autoincrement()) @map("notification_id")
+  userId           Int?      @map("user_id")
+  message          String?   @db.Text
+  notificationDate DateTime? @map("notification_date") @db.Timestamp
+  user             Customer? @relation(fields: [userId], references: [id])
+
+  @@map("system_notifications")
+}
+
+model RoomAmenitiesLink {
+  id        Int          @id @default(autoincrement())
+  roomId    Int          @map("room_id")
+  amenityId Int?         @map("amenity_id")
+  room      Room         @relation(fields: [roomId], references: [id])
+  amenity   RoomAmenity? @relation(fields: [amenityId], references: [id])
+
+  @@map("room_amenities_link")
+}
+
+model HotelAmenitiesLink {
+  id        Int           @id @default(autoincrement())
+  hotelId   Int           @map("hotel_id")
+  amenityId Int?          @map("amenity_id")
+  hotel     Hotel         @relation(fields: [hotelId], references: [id])
+  amenity   HotelAmenity? @relation(fields: [amenityId], references: [id])
+
+  @@map("hotel_amenities_link")
+}
+
+model User {
+  id         Int       @id @default(autoincrement())
+  email      String    @unique
+  password   String
+  name       String?
+  role       Role      @default(USER)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  customer   Customer? @relation(fields: [customerId], references: [id])
+  customerId Int?      @unique
+
+  @@map("users")
+}
+
+model BlogPost {
+  id        Int      @id @default(autoincrement())
+  title     String   @db.VarChar(255)
+  content   String   @db.LongText
+  imageUrl  String?  @db.VarChar(255)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("blog_posts")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
