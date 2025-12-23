@@ -1,22 +1,26 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { prisma } from '@/lib/prisma';
-import { normalizePrismaData } from '@/lib/utils'; // Import hàm normalize
+import { normalizePrismaData } from '@/lib/utils';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { UserCog, Mail, Phone, CalendarDays } from 'lucide-react';
 import CustomerDetailSheet from './components/CustomerDetailSheet';
 
+// ✅ Ép buộc Next.js luôn fetch dữ liệu mới nhất từ DB khi deploy trên Vercel
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export default async function CustomerAdminPage() {
   // Fetch dữ liệu từ DB
   const rawCustomers = await prisma.customer.findMany({
     include: {
-      User: true, // Lấy tài khoản user liên kết
+      User: true,
       bookings: {
-        take: 10, // Giới hạn 10 booking gần nhất
+        take: 10,
         orderBy: { createdAt: 'desc' },
         include: {
           status: true,
@@ -24,7 +28,7 @@ export default async function CustomerAdminPage() {
             include: {
               room: {
                 include: {
-                  hotel: true // Để lấy tên khách sạn
+                  hotel: true 
                 }
               }
             }
@@ -32,7 +36,7 @@ export default async function CustomerAdminPage() {
         }
       },
       activityLogs: {
-        take: 20, // Giới hạn log
+        take: 20,
         orderBy: { logDate: 'desc' }
       },
       reviews: {
@@ -49,7 +53,6 @@ export default async function CustomerAdminPage() {
     }
   });
 
-  // Chuẩn hóa dữ liệu (Decimal -> Number) để tránh lỗi Serialization
   const customers = normalizePrismaData(rawCustomers);
 
   return (
@@ -84,7 +87,6 @@ export default async function CustomerAdminPage() {
                   <TableRow key={cust.id} className="hover:bg-blue-50/50 transition-colors">
                     <TableCell>
                       <Avatar className="h-10 w-10 border border-gray-200">
-                        <AvatarImage src="" />
                         <AvatarFallback className="bg-blue-100 text-blue-700 font-bold">
                           {cust.name ? cust.name.substring(0, 2).toUpperCase() : 'KH'}
                         </AvatarFallback>
@@ -135,7 +137,6 @@ export default async function CustomerAdminPage() {
                     </TableCell>
 
                     <TableCell className="text-right pr-6">
-                      {/* Component Sheet chi tiết */}
                       <CustomerDetailSheet customer={cust} />
                     </TableCell>
                   </TableRow>

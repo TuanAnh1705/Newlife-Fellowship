@@ -26,13 +26,20 @@ interface CustomerDetailProps {
 
 export default function CustomerDetailSheet({ customer }: CustomerDetailProps) {
   
+  // ✅ Hàm format ngày an toàn cho cả Client và Server
   const formatDate = (date: Date | string | null) => {
     if (!date) return 'N/A';
-    return format(new Date(date), 'dd/MM/yyyy HH:mm', { locale: vi });
+    try {
+      return format(new Date(date), 'dd/MM/yyyy HH:mm', { locale: vi });
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    } catch (e) {
+      return 'N/A';
+    }
   };
 
   const formatCurrency = (amount: any) => {
-    return Number(amount).toLocaleString('vi-VN') + ' đ';
+    const value = Number(amount || 0);
+    return value.toLocaleString('vi-VN') + ' đ';
   };
 
   return (
@@ -42,7 +49,7 @@ export default function CustomerDetailSheet({ customer }: CustomerDetailProps) {
           Chi tiết & Hành động
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-100 sm:w-150 overflow-y-auto">
+      <SheetContent className="w-full sm:max-w-150 overflow-y-auto">
         <SheetHeader className="mb-6">
           <SheetTitle className="flex items-center gap-2 text-xl">
             <User className="h-5 w-5 text-blue-600" />
@@ -66,7 +73,7 @@ export default function CustomerDetailSheet({ customer }: CustomerDetailProps) {
               <h3 className="font-semibold text-sm text-gray-500 uppercase">Thông tin liên hệ</h3>
               <div className="flex items-center gap-3 text-sm">
                 <Mail className="h-4 w-4 text-gray-400" />
-                <span>{customer.email || 'Chưa cập nhật'}</span>
+                <span className="break-all">{customer.email || 'Chưa cập nhật'}</span>
               </div>
               <div className="flex items-center gap-3 text-sm">
                 <Phone className="h-4 w-4 text-gray-400" />
@@ -94,7 +101,7 @@ export default function CustomerDetailSheet({ customer }: CustomerDetailProps) {
 
           {/* TAB 2: BOOKINGS */}
           <TabsContent value="bookings" className="mt-4">
-            <ScrollArea className="h-[60vh] pr-4">
+            <ScrollArea className="h-[65vh] pr-4">
               <div className="space-y-4">
                 {(!customer.bookings || customer.bookings.length === 0) ? (
                   <div className="text-center text-gray-500 py-8">Chưa có dữ liệu</div>
@@ -103,14 +110,14 @@ export default function CustomerDetailSheet({ customer }: CustomerDetailProps) {
                     const hotelName = booking.bookingDetails?.[0]?.room?.hotel?.name || 'Khách sạn ?';
                     return (
                       <div key={booking.id} className="border rounded-lg p-3 hover:bg-slate-50 transition">
-                        <div className="flex justify-between items-start mb-2">
-                          <div>
-                            <div className="font-bold text-sm flex items-center gap-1">
-                              <MapPin className="h-3 w-3 text-gray-400" /> {hotelName}
+                        <div className="flex justify-between items-start mb-2 gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-sm flex items-center gap-1 truncate">
+                              <MapPin className="h-3 w-3 shrink-0 text-gray-400" /> {hotelName}
                             </div>
                             <div className="text-xs text-gray-500">#{booking.id} • {formatDate(booking.createdAt)}</div>
                           </div>
-                          <Badge variant="secondary">{booking.status?.statusName || 'N/A'}</Badge>
+                          <Badge variant="secondary" className="shrink-0">{booking.status?.statusName || 'N/A'}</Badge>
                         </div>
                         <div className="flex justify-between text-sm font-medium">
                           <span className="text-gray-500">Tổng tiền:</span>
@@ -126,7 +133,7 @@ export default function CustomerDetailSheet({ customer }: CustomerDetailProps) {
 
           {/* TAB 3: LOGS */}
           <TabsContent value="activity" className="mt-4">
-            <ScrollArea className="h-[60vh] pr-4">
+            <ScrollArea className="h-[65vh] pr-4">
               <div className="space-y-6 pl-2 border-l-2 border-gray-100 ml-2">
                 {(!customer.activityLogs || customer.activityLogs.length === 0) ? (
                   <div className="text-center text-gray-500 py-8">Không có hoạt động</div>

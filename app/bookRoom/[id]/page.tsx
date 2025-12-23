@@ -16,12 +16,14 @@ import Navbar from "@/components/navBar"
 import Footer from "@/components/footer"
 import Image from "next/image"
 
-// --- Interfaces giữ nguyên ---
+// ✅ Cập nhật Interface khớp với dữ liệu từ API details
 interface RoomData {
   id: number
   roomType: string
   unitPrice: number
-  hotel: {
+  hotelName: string      // Dữ liệu phẳng từ API mới
+  hotelAddress: string   // Dữ liệu phẳng từ API mới
+  hotel?: {              // Dự phòng cho logic cũ (nếu có)
     id: number
     name: string
     address: string
@@ -49,7 +51,7 @@ export default function BookRoomPage() {
   const [userLoading, setUserLoading] = useState(true)
   const [user, setUser] = useState<UserInfo | null>(null)
 
-  // ✅ Logic xác thực giữ nguyên
+  // ✅ Logic xác thực
   useEffect(() => {
     const fetchUser = async () => {
       try {
@@ -65,12 +67,23 @@ export default function BookRoomPage() {
     fetchUser()
   }, [id, checkIn, checkOut, router])
 
-  // ✅ Logic Fetch dữ liệu phòng giữ nguyên
+  // ✅ Logic Fetch dữ liệu phòng (Đã sửa gán dữ liệu)
   useEffect(() => {
     async function fetchData() {
       try {
-        const { data: roomData } = await api.get(`/api/rooms/${id}`)
-        setRoom({ ...roomData, unitPrice: Number(roomData.price ?? 0) })
+        const { data } = await api.get(`/api/rooms/${id}/details`);
+        
+        // Gán dữ liệu cẩn thận để tránh lỗi undefined
+        setRoom({
+          ...data.room,
+          unitPrice: data.room.finalPrice ?? data.room.unitPrice,
+          // Đảm bảo tạo object hotel ảo để không lỗi các dòng code cũ nếu lỡ quên sửa
+          hotel: {
+            id: 0,
+            name: data.room.hotelName,
+            address: data.room.hotelAddress
+          }
+        });
 
         const { data: servicesData } = await api.get(`/api/services`)
         setServices(servicesData.map((s: any) => ({ ...s, price: Number(s.price ?? 0) })))
@@ -104,7 +117,7 @@ export default function BookRoomPage() {
     return Math.ceil(Math.abs(end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
   }
 
-  // ✅ HÀM QUAN TRỌNG: Giữ nguyên toàn bộ logic truyền tham số
+  // ✅ HÀM QUAN TRỌNG: Truyền tham số đã bao gồm giá giảm
   const handleNext = async () => {
     if (!user || !user.customerId) {
       toast.error("Không tìm thấy thông tin khách hàng")
@@ -126,7 +139,6 @@ export default function BookRoomPage() {
         services: selectedServices.map((s) => ({ serviceId: s.id, quantity: 1 })),
       })
 
-      // Giữ nguyên bộ tham số này để không mất thông tin ở trang sau
       const paymentParams = new URLSearchParams({
         checkIn: checkIn,
         checkOut: checkOut,
@@ -135,8 +147,8 @@ export default function BookRoomPage() {
         roomType: room?.roomType || "",
         roomPrice: room?.unitPrice?.toString() || "0",
         nights: nights.toString(),
-        hotelName: room?.hotel.name || "",
-        hotelAddress: room?.hotel.address || "",
+        hotelName: room?.hotelName || room?.hotel?.name || "", // Fix truy cập dữ liệu
+        hotelAddress: room?.hotelAddress || room?.hotel?.address || "", // Fix truy cập dữ liệu
         customerId: user.customerId.toString(),
         customerName: user.name || "",
         ...(user.email && { customerEmail: user.email }),
@@ -171,15 +183,13 @@ export default function BookRoomPage() {
 
   return (
     <div className="min-h-screen bg-white font-sans text-black">
-      {/* 1. Navbar nổi lên trên hình header */}
       <div className="absolute top-0 left-0 right-0 z-50">
         <Navbar />
       </div>
 
-      {/* 2. Header Hình ảnh (Trắng - Đen phong cách Contact) */}
       <div className="relative h-96 overflow-hidden">
         <Image
-          src="/assets/2.jpg" 
+          src="/assets/2.jpg"
           alt="Header Background"
           fill
           priority
@@ -193,7 +203,6 @@ export default function BookRoomPage() {
       </div>
 
       <div className="max-w-6xl mx-auto px-6 py-8">
-        {/* 3. Nút quay lại dưới Header */}
         <div className="mb-8">
           <Button
             onClick={() => router.push(`/viewRoom/${room.id}`)}
@@ -208,7 +217,6 @@ export default function BookRoomPage() {
 
         <div className="grid lg:grid-cols-3 gap-10">
           <div className="lg:col-span-2 space-y-8">
-            {/* 4. Thông tin phòng - Đổi sang màu Trắng/Xám nhạt */}
             <Card className="overflow-hidden shadow-sm border border-gray-100 rounded-2xl bg-white">
               <div className="p-6 border-b border-gray-50 flex items-start justify-between">
                 <div>
@@ -218,7 +226,8 @@ export default function BookRoomPage() {
                   <div className="flex flex-wrap items-center gap-4 mt-3 text-gray-500">
                     <div className="flex items-center space-x-1">
                       <MapPin className="h-4 w-4" />
-                      <span className="text-sm font-medium">{room.hotel.name}</span>
+                      {/* ✅ Fix: Sử dụng optional chaining và dữ liệu từ API details */}
+                      <span className="text-sm font-medium">{room.hotelName || room.hotel?.name}</span>
                     </div>
                     {user && (
                       <div className="flex items-center space-x-1 border-l pl-4 border-gray-200">
@@ -268,7 +277,6 @@ export default function BookRoomPage() {
               </CardContent>
             </Card>
 
-            {/* Dịch vụ bổ sung */}
             <Card className="overflow-hidden shadow-sm border border-gray-100 rounded-2xl bg-white">
               <div className="p-6 border-b border-gray-50">
                 <CardTitle className="text-xl font-bold text-gray-900 uppercase tracking-tight">
@@ -282,7 +290,6 @@ export default function BookRoomPage() {
           </div>
 
           <div className="lg:col-span-1">
-            {/* Tóm tắt đặt phòng - Sticky */}
             <Card className="overflow-hidden shadow-xl border border-gray-100 rounded-2xl bg-white sticky top-24">
               <div className="p-6 border-b border-gray-100 bg-gray-50/50">
                 <CardTitle className="text-lg text-black font-bold uppercase tracking-tighter">Chi phí dự tính</CardTitle>
